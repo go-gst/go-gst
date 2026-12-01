@@ -229,3 +229,30 @@ func TestPadSetChainListFunctionNilRestoresDefault(t *testing.T) {
 		t.Errorf("chain function received %v, want [1 2]", chained)
 	}
 }
+
+func TestPadSetChainListFunctionNilWritableBuffers(t *testing.T) {
+	var writable []bool
+	src, sink := chainPads(t, func(pad gst.Pad, parent gst.Object, buffer *gst.Buffer) gst.FlowReturn {
+		writable = append(writable, buffer.IsWritable())
+		if readFirstByte(t, buffer) == 0xff {
+			return gst.FlowError
+		}
+		return gst.FlowOK
+	})
+	sink.SetChainListFunction(nil)
+
+	list := gst.NewBufferList()
+	list.Insert(-1, filledBuffer(1))
+	list.Insert(-1, filledBuffer(0xff))
+	list.Insert(-1, filledBuffer(3))
+	if ret := src.PushList(list); ret != gst.FlowError {
+		t.Fatalf("got %v, want error", ret)
+	}
+
+	if len(writable) != 2 {
+		t.Fatalf("chain function called %d times, want 2 (stop at the error)", len(writable))
+	}
+	if !writable[0] || !writable[1] {
+		t.Errorf("buffers from a writable list are not writable: %v", writable)
+	}
+}
